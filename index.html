@@ -1,0 +1,857 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI Website Builder – Enterprise Edition</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    animation: {
+                        fadeIn: 'fadeIn 0.3s ease-in-out',
+                    },
+                    keyframes: {
+                        fadeIn: {
+                            '0%': { opacity: '0' },
+                            '100%': { opacity: '1' },
+                        },
+                    },
+                },
+            },
+        }
+    </script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/themes/prism-okaidia.min.css" id="prism-dark">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/themes/prism.min.css" id="prism-light" disabled>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/plugins/line-numbers/prism-line-numbers.min.css">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/prism.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/plugins/line-numbers/prism-line-numbers.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/plugins/copy-to-clipboard/prism-copy-to-clipboard.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/FileSaver.js/2.0.5/FileSaver.min.js"></script>
+    <style>
+        body {
+            min-height: 100dvh;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+        footer {
+            flex-shrink: 0;
+        }
+        .resizer {
+            width: 5px;
+            cursor: col-resize;
+            background: transparent;
+        }
+        .resizer:hover {
+            background: #ccc;
+        }
+        .dark .resizer:hover {
+            background: #666;
+        }
+        iframe {
+            width: 100%;
+            height: 100%;
+            border: none;
+        }
+        pre[class*="language-"] {
+            margin: 0 !important;
+        }
+        .line-numbers .line-numbers-rows {
+            top: 0 !important;
+        }
+    </style>
+</head>
+<body class="bg-gray-100 dark:bg-gray-900 text-gray-900 dark:text-gray-100 flex flex-col font-sans dark">
+    <header class="bg-white dark:bg-gray-800 shadow-md px-4 py-2 flex items-center justify-between z-10">
+        <div class="flex items-center space-x-2">
+            <div class="w-3 h-3 rounded-full bg-red-500"></div>
+            <div class="w-3 h-3 rounded-full bg-yellow-500"></div>
+            <div class="w-3 h-3 rounded-full bg-green-500"></div>
+        </div>
+        <div class="flex space-x-4">
+            <button id="preview-btn" class="px-4 py-2 rounded bg-gray-200 dark:bg-gray-700 hover:bg-gray-300 dark:hover:bg-gray-600">Preview</button>
+            <button id="code-btn" class="px-4 py-2 rounded bg-gray-200 dark:bg-gray-700 hover:bg-gray-300 dark:hover:bg-gray-600">Code</button>
+            <button id="split-btn" class="px-4 py-2 rounded bg-gray-200 dark:bg-gray-700 hover:bg-gray-300 dark:hover:bg-gray-600">Split View</button>
+        </div>
+        <div class="flex items-center space-x-4">
+            <button id="download-html" class="px-4 py-2 rounded bg-blue-500 text-white hover:bg-blue-600">Download HTML</button>
+            <button id="export-zip" class="px-4 py-2 rounded bg-green-500 text-white hover:bg-green-600">Export ZIP</button>
+            <span id="token-usage" class="text-sm">Tokens: 0</span>
+            <span id="model-indicator" class="text-sm">Model: deepseek/deepseek-r1:free</span>
+            <span id="streaming-status" class="text-sm hidden">Streaming...</span>
+        </div>
+    </header>
+    <div class="flex flex-1 overflow-hidden">
+        <aside id="sidebar" class="bg-gray-200 dark:bg-gray-800 w-64 flex flex-col border-r border-gray-300 dark:border-gray-700 transition-all duration-300">
+            <div class="p-4 flex flex-col space-y-2 border-b border-gray-300 dark:border-gray-700">
+                <button id="new-project" class="w-full text-left px-4 py-2 bg-blue-500 text-white rounded hover:bg-blue-600">[+ New Project]</button>
+                <button id="import-html" class="w-full text-left px-4 py-2 bg-purple-500 text-white rounded hover:bg-purple-600">[+ Import HTML File]</button>
+                <button id="duplicate-project" class="w-full text-left px-4 py-2 bg-indigo-500 text-white rounded hover:bg-indigo-600">[+ Duplicate Project]</button>
+            </div>
+            <div id="project-list" class="flex-1 overflow-y-auto p-4 space-y-2"></div>
+            <div class="p-4 border-t border-gray-300 dark:border-gray-700 flex justify-between items-center">
+                <button id="settings-gear" class="text-gray-600 dark:text-gray-400 hover:text-gray-800 dark:hover:text-gray-200">⚙️</button>
+                <button id="theme-toggle" class="text-gray-600 dark:text-gray-400 hover:text-gray-800 dark:hover:text-gray-200">🌙/☀️</button>
+                <span id="storage-usage" class="text-sm">Storage: 0%</span>
+            </div>
+        </aside>
+        <div class="resizer" id="sidebar-resizer"></div>
+        <main class="flex-1 flex flex-col overflow-hidden">
+            <div id="workspace" class="flex-1 flex overflow-hidden">
+                <div id="preview-container" class="flex-1 hidden"><iframe id="preview-iframe" sandbox="allow-scripts allow-same-origin"></iframe></div>
+                <div id="code-container" class="flex-1 hidden overflow-auto"><pre class="line-numbers"><code id="code-editor" class="language-html"></code></pre></div>
+                <div id="split-container" class="flex-1 hidden flex overflow-hidden">
+                    <div id="split-code" class="flex-1 overflow-auto"><pre class="line-numbers"><code id="split-code-editor" class="language-html"></code></pre></div>
+                    <div class="resizer" id="split-resizer"></div>
+                    <div id="split-preview" class="flex-1"><iframe id="split-preview-iframe" sandbox="allow-scripts allow-same-origin"></iframe></div>
+                </div>
+            </div>
+        </main>
+        <aside id="chat-panel" class="bg-gray-200 dark:bg-gray-800 w-80 flex flex-col border-l border-gray-300 dark:border-gray-700 transition-all duration-300">
+            <div class="p-4 border-b border-gray-300 dark:border-gray-700 flex justify-between">
+                <h2 class="font-bold">Chat</h2>
+                <button id="toggle-chat">➡️</button>
+            </div>
+            <div id="chat-history" class="flex-1 overflow-y-auto p-4 space-y-4"></div>
+        </aside>
+    </div>
+    <footer class="bg-white dark:bg-gray-800 shadow-md px-4 py-2 flex items-end space-x-2">
+        <textarea id="input-textarea" class="flex-1 p-2 border border-gray-300 dark:border-gray-700 rounded bg-gray-100 dark:bg-gray-900 resize-none overflow-hidden" rows="1" placeholder="Describe your website..."></textarea>
+        <button id="send-btn" class="px-4 py-2 bg-blue-500 text-white rounded hover:bg-blue-600">Send</button>
+        <button id="stop-streaming" class="px-4 py-2 bg-red-500 text-white rounded hover:bg-red-600 hidden">Stop</button>
+        <button id="clear-conversation" class="px-4 py-2 bg-yellow-500 text-white rounded hover:bg-yellow-600">Clear</button>
+    </footer>
+    <div id="settings-modal" class="hidden fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+        <div class="bg-white dark:bg-gray-800 p-6 rounded shadow-lg w-96">
+            <h2 class="font-bold mb-4">Settings</h2>
+            <div class="space-y-4">
+                <div>
+                    <label class="block text-sm">API URL</label>
+                    <input id="api-url" type="text" class="w-full p-2 border rounded dark:bg-gray-700">
+                </div>
+                <div>
+                    <label class="block text-sm">API Key</label>
+                    <input id="api-key" type="password" class="w-full p-2 border rounded dark:bg-gray-700">
+                </div>
+                <div>
+                    <label class="block text-sm">Model ID</label>
+                    <input id="model-id" type="text" class="w-full p-2 border rounded dark:bg-gray-700">
+                </div>
+                <div>
+                    <label class="block text-sm">Temperature</label>
+                    <input id="temperature" type="number" step="0.1" class="w-full p-2 border rounded dark:bg-gray-700">
+                </div>
+                <div>
+                    <label class="block text-sm">Max Tokens</label>
+                    <input id="max-tokens" type="number" class="w-full p-2 border rounded dark:bg-gray-700">
+                </div>
+                <div class="flex items-center">
+                    <input id="enable-streaming" type="checkbox">
+                    <label class="ml-2 text-sm">Enable Streaming</label>
+                </div>
+                <div class="flex items-center">
+                    <input id="auto-project-naming" type="checkbox">
+                    <label class="ml-2 text-sm">Auto Project Naming</label>
+                </div>
+            </div>
+            <div class="mt-4 flex justify-end space-x-2">
+                <button id="save-settings" class="px-4 py-2 bg-blue-500 text-white rounded hover:bg-blue-600">Save</button>
+                <button id="close-settings" class="px-4 py-2 bg-gray-500 text-white rounded hover:bg-gray-600">Close</button>
+            </div>
+        </div>
+    </div>
+    <div id="versions-modal" class="hidden fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+        <div class="bg-white dark:bg-gray-800 p-6 rounded shadow-lg w-96 max-h-96 overflow-y-auto">
+            <h2 class="font-bold mb-4">Version History</h2>
+            <div id="versions-list" class="space-y-2"></div>
+            <div class="mt-4 flex justify-end">
+                <button id="close-versions" class="px-4 py-2 bg-gray-500 text-white rounded hover:bg-gray-600">Close</button>
+            </div>
+        </div>
+    </div>
+    <input type="file" id="file-input" class="hidden" accept=".html">
+    <script>
+        (function() {
+            const SYSTEM_PROMPT = "You are a senior frontend engineer. Output ONLY raw HTML. No markdown. No backticks. No explanations. Return complete valid HTML document.";
+            let storage = {
+                projects: [],
+                activeProjectId: null,
+                settings: {
+                    apiUrl: 'https://openrouter.ai/api/v1/chat/completions',
+                    apiKey: '',
+                    modelId: 'deepseek/deepseek-r1:free',
+                    temperature: 0.7,
+                    maxTokens: 2048,
+                    enableStreaming: true,
+                    autoProjectNaming: true
+                },
+                theme: 'dark'
+            };
+            let abortController = null;
+            let currentStream = '';
+            let debounceTimer = null;
+            const MAX_VERSIONS = 10;
+            const STORAGE_QUOTA = 5 * 1024 * 1024; // Approx 5MB
+
+            function loadStorage() {
+                const saved = localStorage.getItem('ai-website-builder');
+                if (saved) {
+                    storage = JSON.parse(saved);
+                }
+                if (storage.theme === 'light') {
+                    document.body.classList.remove('dark');
+                    document.getElementById('prism-dark').disabled = true;
+                    document.getElementById('prism-light').disabled = false;
+                } else {
+                    document.body.classList.add('dark');
+                    document.getElementById('prism-dark').disabled = false;
+                    document.getElementById('prism-light').disabled = true;
+                }
+                updateModelIndicator();
+                updateStorageUsage();
+            }
+
+            function saveStorage() {
+                try {
+                    localStorage.setItem('ai-website-builder', JSON.stringify(storage));
+                    updateStorageUsage();
+                } catch (e) {
+                    alert('Storage quota exceeded. Please delete some projects.');
+                }
+            }
+
+            function updateStorageUsage() {
+                const used = JSON.stringify(localStorage).length;
+                const percent = (used / STORAGE_QUOTA * 100).toFixed(2);
+                document.getElementById('storage-usage').textContent = `Storage: ${percent}%`;
+                if (percent > 90) {
+                    alert('Storage usage high. Consider deleting old projects.');
+                }
+            }
+
+            function createProject(name = 'Untitled Project') {
+                const id = Date.now().toString();
+                const project = {
+                    id,
+                    name,
+                    code: '',
+                    versions: [],
+                    chatHistory: [],
+                    createdAt: new Date().toISOString(),
+                    updatedAt: new Date().toISOString()
+                };
+                storage.projects.push(project);
+                storage.activeProjectId = id;
+                saveStorage();
+                renderProjects();
+                selectProject(id);
+            }
+
+            function selectProject(id) {
+                storage.activeProjectId = id;
+                saveStorage();
+                renderProjects();
+                const project = getCurrentProject();
+                if (project) {
+                    updateCode(project.code);
+                    renderChatHistory(project.chatHistory);
+                }
+            }
+
+            function getCurrentProject() {
+                return storage.projects.find(p => p.id === storage.activeProjectId);
+            }
+
+            function updateProjectCode(code) {
+                const project = getCurrentProject();
+                if (project) {
+                    addVersion(project);
+                    project.code = code;
+                    project.updatedAt = new Date().toISOString();
+                    saveStorage();
+                    debounceRender();
+                }
+            }
+
+            function addVersion(project) {
+                if (project.versions.length >= MAX_VERSIONS) {
+                    project.versions.shift();
+                }
+                project.versions.push({
+                    timestamp: new Date().toISOString(),
+                    codeSnapshot: project.code
+                });
+            }
+
+            function renderProjects() {
+                const list = document.getElementById('project-list');
+                list.innerHTML = '';
+                storage.projects.forEach(p => {
+                    const div = document.createElement('div');
+                    div.className = `p-2 rounded cursor-pointer ${p.id === storage.activeProjectId ? 'bg-blue-500 text-white' : 'hover:bg-gray-300 dark:hover:bg-gray-700'}`;
+                    div.innerHTML = `
+                        <div class="flex justify-between">
+                            <span>${p.name}</span>
+                            <span class="text-sm">${p.versions.length} versions</span>
+                        </div>
+                        <div class="text-sm">${new Date(p.updatedAt).toLocaleString()}</div>
+                    `;
+                    div.addEventListener('click', () => selectProject(p.id));
+                    div.addEventListener('contextmenu', e => {
+                        e.preventDefault();
+                        showContextMenu(e, p.id);
+                    });
+                    list.appendChild(div);
+                });
+            }
+
+            function showContextMenu(e, id) {
+                const menu = document.createElement('div');
+                menu.className = 'absolute bg-white dark:bg-gray-800 shadow-md rounded p-2 z-50';
+                menu.style.left = `${e.pageX}px`;
+                menu.style.top = `${e.pageY}px`;
+                const options = [
+                    { label: 'Rename', action: () => renameProject(id) },
+                    { label: 'Delete', action: () => deleteProject(id) },
+                    { label: 'Duplicate', action: () => duplicateProject(id) },
+                    { label: 'Export ZIP', action: () => exportZip(id) },
+                    { label: 'View Versions', action: () => viewVersions(id) }
+                ];
+                options.forEach(opt => {
+                    const btn = document.createElement('button');
+                    btn.className = 'block w-full text-left px-2 py-1 hover:bg-gray-200 dark:hover:bg-gray-700';
+                    btn.textContent = opt.label;
+                    btn.addEventListener('click', () => {
+                        opt.action();
+                        menu.remove();
+                    });
+                    menu.appendChild(btn);
+                });
+                document.body.appendChild(menu);
+                document.addEventListener('click', () => menu.remove(), { once: true });
+            }
+
+            function renameProject(id) {
+                const project = storage.projects.find(p => p.id === id);
+                if (project) {
+                    const name = prompt('New name:', project.name);
+                    if (name) {
+                        project.name = name;
+                        saveStorage();
+                        renderProjects();
+                    }
+                }
+            }
+
+            function deleteProject(id) {
+                if (confirm('Delete project?')) {
+                    storage.projects = storage.projects.filter(p => p.id !== id);
+                    if (storage.activeProjectId === id) {
+                        storage.activeProjectId = storage.projects[0]?.id || null;
+                    }
+                    saveStorage();
+                    renderProjects();
+                    if (storage.activeProjectId) {
+                        selectProject(storage.activeProjectId);
+                    } else {
+                        updateCode('');
+                        renderChatHistory([]);
+                    }
+                }
+            }
+
+            function duplicateProject(id) {
+                const project = storage.projects.find(p => p.id === id);
+                if (project) {
+                    const dup = { ...project, id: Date.now().toString(), name: `${project.name} Copy`, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() };
+                    storage.projects.push(dup);
+                    storage.activeProjectId = dup.id;
+                    saveStorage();
+                    renderProjects();
+                    selectProject(dup.id);
+                }
+            }
+
+            function exportZip(id) {
+                const project = storage.projects.find(p => p.id === id) || getCurrentProject();
+                if (project) {
+                    const zip = new JSZip();
+                    zip.file('index.html', project.code);
+                    zip.file('README.txt', 'Generated by AI Website Builder Enterprise Edition');
+                    zip.file('project.json', JSON.stringify({ name: project.name, createdAt: project.createdAt, updatedAt: project.updatedAt }));
+                    zip.generateAsync({ type: 'blob' }).then(blob => {
+                        saveAs(blob, `${project.name}.zip`);
+                    });
+                }
+            }
+
+            function viewVersions(id) {
+                const project = storage.projects.find(p => p.id === id);
+                if (project) {
+                    const list = document.getElementById('versions-list');
+                    list.innerHTML = '';
+                    project.versions.forEach((v, i) => {
+                        const div = document.createElement('div');
+                        div.className = 'flex justify-between items-center p-2 border-b';
+                        div.innerHTML = `
+                            <span>${new Date(v.timestamp).toLocaleString()}</span>
+                            <button class="px-2 py-1 bg-blue-500 text-white rounded text-sm hover:bg-blue-600">Restore</button>
+                        `;
+                        div.querySelector('button').addEventListener('click', () => {
+                            if (confirm('Restore this version?')) {
+                                project.code = v.codeSnapshot;
+                                project.updatedAt = new Date().toISOString();
+                                saveStorage();
+                                updateCode(project.code);
+                                document.getElementById('versions-modal').classList.add('hidden');
+                            }
+                        });
+                        list.appendChild(div);
+                    });
+                    document.getElementById('versions-modal').classList.remove('hidden');
+                }
+            }
+
+            function updateCode(code) {
+                document.getElementById('code-editor').textContent = formatHTML(code);
+                document.getElementById('split-code-editor').textContent = formatHTML(code);
+                Prism.highlightAll();
+            }
+
+            function formatHTML(html) {
+                try {
+                    const parser = new DOMParser();
+                    const doc = parser.parseFromString(html, 'text/html');
+                    return doc.documentElement.outerHTML;
+                } catch (e) {
+                    return html;
+                }
+            }
+
+            function renderPreview(iframe, code) {
+                let injected = code;
+                if (!code.includes('tailwindcss')) {
+                    injected = code.replace('</head>', '<script src="https://cdn.tailwindcss.com"></script></head>');
+                }
+                iframe.srcdoc = injected;
+            }
+
+            function debounceRender() {
+                clearTimeout(debounceTimer);
+                debounceTimer = setTimeout(() => {
+                    const project = getCurrentProject();
+                    if (project) {
+                        updateCode(project.code);
+                        if (document.getElementById('preview-container').classList.contains('hidden') === false) {
+                            renderPreview(document.getElementById('preview-iframe'), project.code);
+                        }
+                        if (document.getElementById('split-container').classList.contains('hidden') === false) {
+                            renderPreview(document.getElementById('split-preview-iframe'), project.code);
+                        }
+                    }
+                }, 500);
+            }
+
+            function toggleView(mode) {
+                document.getElementById('preview-container').classList.add('hidden');
+                document.getElementById('code-container').classList.add('hidden');
+                document.getElementById('split-container').classList.add('hidden');
+                document.getElementById(`${mode}-container`).classList.remove('hidden');
+                document.getElementById('preview-btn').classList.remove('bg-blue-500', 'text-white');
+                document.getElementById('preview-btn').classList.add('bg-gray-200', 'dark:bg-gray-700');
+                document.getElementById('code-btn').classList.remove('bg-blue-500', 'text-white');
+                document.getElementById('code-btn').classList.add('bg-gray-200', 'dark:bg-gray-700');
+                document.getElementById('split-btn').classList.remove('bg-blue-500', 'text-white');
+                document.getElementById('split-btn').classList.add('bg-gray-200', 'dark:bg-gray-700');
+                document.getElementById(`${mode}-btn`).classList.add('bg-blue-500', 'text-white');
+                document.getElementById(`${mode}-btn`).classList.remove('bg-gray-200', 'dark:bg-gray-700');
+                debounceRender();
+            }
+
+            function sendMessage() {
+                const input = document.getElementById('input-textarea');
+                const message = input.value.trim();
+                if (!message) return;
+                input.value = '';
+                adjustTextareaHeight(input);
+                const project = getCurrentProject();
+                if (!project) return;
+                project.chatHistory.push({ role: 'user', content: message });
+                renderChatHistory(project.chatHistory);
+                document.getElementById('send-btn').disabled = true;
+                document.getElementById('stop-streaming').classList.remove('hidden');
+                document.getElementById('streaming-status').classList.remove('hidden');
+                if (storage.settings.enableStreaming) {
+                    streamResponse(project);
+                } else {
+                    fetchResponse(project);
+                }
+            }
+
+            async function fetchResponse(project) {
+                abortController = new AbortController();
+                try {
+                    const response = await fetch(storage.settings.apiUrl, {
+                        method: 'POST',
+                        headers: {
+                            'Authorization': `Bearer ${storage.settings.apiKey}`,
+                            'Content-Type': 'application/json',
+                            'HTTP-Referer': window.location.origin,
+                            'X-Title': 'AI Website Builder Enterprise'
+                        },
+                        body: JSON.stringify({
+                            model: storage.settings.modelId,
+                            temperature: parseFloat(storage.settings.temperature),
+                            max_tokens: parseInt(storage.settings.maxTokens),
+                            stream: false,
+                            messages: [{ role: 'system', content: SYSTEM_PROMPT }, ...project.chatHistory]
+                        }),
+                        signal: abortController.signal
+                    });
+                    const text = await response.text();
+                    if (!response.ok) {
+                        if (response.status === 429) {
+                            alert('Rate limit exceeded. Please wait.');
+                        } else {
+                            alert('API Error: ' + text);
+                        }
+                        return;
+                    }
+                    let data;
+                    try {
+                        data = JSON.parse(text);
+                    } catch (e) {
+                        alert('Invalid JSON response');
+                        return;
+                    }
+                    const content = data.choices[0].message.content;
+                    project.chatHistory.push({ role: 'assistant', content });
+                    updateProjectCode(content);
+                    renderChatHistory(project.chatHistory);
+                    autoNameProject(project, content);
+                    updateTokenUsage(data.usage.total_tokens);
+                } catch (e) {
+                    if (e.name !== 'AbortError') {
+                        alert('Error: ' + e.message);
+                    }
+                } finally {
+                    resetSendState();
+                }
+            }
+
+            async function streamResponse(project) {
+                abortController = new AbortController();
+                currentStream = '';
+                project.chatHistory.push({ role: 'assistant', content: '' });
+                renderChatHistory(project.chatHistory);
+                try {
+                    const response = await fetch(storage.settings.apiUrl, {
+                        method: 'POST',
+                        headers: {
+                            'Authorization': `Bearer ${storage.settings.apiKey}`,
+                            'Content-Type': 'application/json',
+                            'HTTP-Referer': window.location.origin,
+                            'X-Title': 'AI Website Builder Enterprise'
+                        },
+                        body: JSON.stringify({
+                            model: storage.settings.modelId,
+                            temperature: parseFloat(storage.settings.temperature),
+                            max_tokens: parseInt(storage.settings.maxTokens),
+                            stream: true,
+                            messages: [{ role: 'system', content: SYSTEM_PROMPT }, ...project.chatHistory.slice(0, -1)]
+                        }),
+                        signal: abortController.signal
+                    });
+                    if (!response.ok) {
+                        const text = await response.text();
+                        if (response.status === 429) {
+                            alert('Rate limit exceeded. Please wait.');
+                        } else {
+                            alert('API Error: ' + text);
+                        }
+                        return;
+                    }
+                    const reader = response.body.getReader();
+                    const decoder = new TextDecoder();
+                    while (true) {
+                        const { done, value } = await reader.read();
+                        if (done) break;
+                        const chunk = decoder.decode(value);
+                        const lines = chunk.split('\n');
+                        for (const line of lines) {
+                            if (line.startsWith('data: ')) {
+                                const dataStr = line.slice(6);
+                                if (dataStr === '[DONE]') continue;
+                                try {
+                                    const data = JSON.parse(dataStr);
+                                    const delta = data.choices[0].delta.content;
+                                    if (delta) {
+                                        currentStream += delta;
+                                        project.chatHistory[project.chatHistory.length - 1].content = currentStream;
+                                        renderChatHistory(project.chatHistory);
+                                        updateProjectCode(currentStream);
+                                    }
+                                } catch (e) {}
+                            }
+                        }
+                    }
+                    autoNameProject(project, currentStream);
+                    // Token usage not available in stream, approximate
+                    updateTokenUsage(estimateTokens(project.chatHistory));
+                } catch (e) {
+                    if (e.name !== 'AbortError') {
+                        alert('Error: ' + e.message);
+                    }
+                } finally {
+                    resetSendState();
+                }
+            }
+
+            function resetSendState() {
+                document.getElementById('send-btn').disabled = false;
+                document.getElementById('stop-streaming').classList.add('hidden');
+                document.getElementById('streaming-status').classList.add('hidden');
+                abortController = null;
+            }
+
+            function stopStreaming() {
+                if (abortController) {
+                    abortController.abort();
+                }
+                resetSendState();
+            }
+
+            function renderChatHistory(history) {
+                const chat = document.getElementById('chat-history');
+                chat.innerHTML = '';
+                history.forEach(msg => {
+                    if (msg.role === 'system') return;
+                    const div = document.createElement('div');
+                    div.className = `p-2 rounded ${msg.role === 'user' ? 'bg-blue-100 dark:bg-blue-900 text-right' : 'bg-gray-100 dark:bg-gray-700 text-left'}`;
+                    div.innerHTML = `
+                        <div>${escapeHTML(msg.content)}</div>
+                        <div class="text-xs text-gray-500">${estimateTokens([msg])} tokens</div>
+                    `;
+                    chat.appendChild(div);
+                });
+                chat.scrollTop = chat.scrollHeight;
+            }
+
+            function estimateTokens(messages) {
+                // Rough estimate: 4 chars per token
+                return messages.reduce((sum, msg) => sum + msg.content.length / 4, 0);
+            }
+
+            function updateTokenUsage(tokens) {
+                document.getElementById('token-usage').textContent = `Tokens: ${tokens}`;
+            }
+
+            function autoNameProject(project, code) {
+                if (storage.settings.autoProjectNaming && project.name.startsWith('Untitled')) {
+                    const match = code.match(/<title>(.*?)<\/title>/i);
+                    if (match && match[1]) {
+                        project.name = match[1].trim();
+                        saveStorage();
+                        renderProjects();
+                    }
+                }
+            }
+
+            function clearConversation() {
+                const project = getCurrentProject();
+                if (project && confirm('Clear conversation?')) {
+                    project.chatHistory = [];
+                    renderChatHistory([]);
+                    saveStorage();
+                }
+            }
+
+            function downloadHTML() {
+                const project = getCurrentProject();
+                if (project) {
+                    const blob = new Blob([project.code], { type: 'text/html' });
+                    saveAs(blob, `${project.name}.html`);
+                }
+            }
+
+            function updateModelIndicator() {
+                document.getElementById('model-indicator').textContent = `Model: ${storage.settings.modelId}`;
+            }
+
+            function initSettings() {
+                document.getElementById('api-url').value = storage.settings.apiUrl;
+                document.getElementById('api-key').value = storage.settings.apiKey;
+                document.getElementById('model-id').value = storage.settings.modelId;
+                document.getElementById('temperature').value = storage.settings.temperature;
+                document.getElementById('max-tokens').value = storage.settings.maxTokens;
+                document.getElementById('enable-streaming').checked = storage.settings.enableStreaming;
+                document.getElementById('auto-project-naming').checked = storage.settings.autoProjectNaming;
+            }
+
+            function saveSettings() {
+                storage.settings.apiUrl = document.getElementById('api-url').value;
+                storage.settings.apiKey = document.getElementById('api-key').value;
+                storage.settings.modelId = document.getElementById('model-id').value;
+                storage.settings.temperature = document.getElementById('temperature').value;
+                storage.settings.maxTokens = document.getElementById('max-tokens').value;
+                storage.settings.enableStreaming = document.getElementById('enable-streaming').checked;
+                storage.settings.autoProjectNaming = document.getElementById('auto-project-naming').checked;
+                saveStorage();
+                updateModelIndicator();
+                document.getElementById('settings-modal').classList.add('hidden');
+            }
+
+            function toggleTheme() {
+                if (document.body.classList.contains('dark')) {
+                    document.body.classList.remove('dark');
+                    storage.theme = 'light';
+                    document.getElementById('prism-dark').disabled = true;
+                    document.getElementById('prism-light').disabled = false;
+                } else {
+                    document.body.classList.add('dark');
+                    storage.theme = 'dark';
+                    document.getElementById('prism-dark').disabled = false;
+                    document.getElementById('prism-light').disabled = true;
+                }
+                saveStorage();
+                Prism.highlightAll();
+            }
+
+            function adjustTextareaHeight(textarea) {
+                textarea.style.height = 'auto';
+                textarea.style.height = `${textarea.scrollHeight}px`;
+            }
+
+            function importHTML() {
+                document.getElementById('file-input').click();
+            }
+
+            function handleImport(e) {
+                const file = e.target.files[0];
+                if (file) {
+                    const reader = new FileReader();
+                    reader.onload = function(event) {
+                        createProject(file.name.replace('.html', ''));
+                        const project = getCurrentProject();
+                        project.code = event.target.result;
+                        updateProjectCode(project.code);
+                    };
+                    reader.readAsText(file);
+                }
+            }
+
+            function initResizer(resizerId, targetId, minWidth = 100, isLeft = true) {
+                const resizer = document.getElementById(resizerId);
+                let startX, startWidth;
+                resizer.addEventListener('mousedown', e => {
+                    startX = e.clientX;
+                    startWidth = parseInt(document.defaultView.getComputedStyle(document.getElementById(targetId)).width, 10);
+                    document.addEventListener('mousemove', onMouseMove);
+                    document.addEventListener('mouseup', onMouseUp);
+                });
+                function onMouseMove(e) {
+                    const delta = isLeft ? e.clientX - startX : startX - e.clientX;
+                    const newWidth = startWidth + delta;
+                    if (newWidth > minWidth) {
+                        document.getElementById(targetId).style.width = `${newWidth}px`;
+                    }
+                }
+                function onMouseUp() {
+                    document.removeEventListener('mousemove', onMouseMove);
+                    document.removeEventListener('mouseup', onMouseUp);
+                }
+            }
+
+            function toggleSidebar() {
+                const sidebar = document.getElementById('sidebar');
+                if (sidebar.style.width === '0px') {
+                    sidebar.style.width = '16rem';
+                } else {
+                    sidebar.style.width = '0px';
+                }
+            }
+
+            function toggleChat() {
+                const chat = document.getElementById('chat-panel');
+                const toggleBtn = document.getElementById('toggle-chat');
+                if (chat.style.width === '0px') {
+                    chat.style.width = '20rem';
+                    toggleBtn.textContent = '➡️';
+                } else {
+                    chat.style.width = '0px';
+                    toggleBtn.textContent = '⬅️';
+                }
+            }
+
+            function escapeHTML(str) {
+                return str.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+            }
+
+            function checkOffline() {
+                if (!navigator.onLine) {
+                    alert('You are offline. Some features may not work.');
+                }
+            }
+
+            document.addEventListener('DOMContentLoaded', () => {
+                loadStorage();
+                renderProjects();
+                if (storage.activeProjectId) {
+                    selectProject(storage.activeProjectId);
+                } else {
+                    createProject();
+                }
+                toggleView('preview');
+                initResizer('sidebar-resizer', 'sidebar');
+                initResizer('split-resizer', 'split-code', 200, true);
+                initSettings();
+                checkOffline();
+
+                document.getElementById('new-project').addEventListener('click', () => createProject());
+                document.getElementById('import-html').addEventListener('click', importHTML);
+                document.getElementById('file-input').addEventListener('change', handleImport);
+                document.getElementById('duplicate-project').addEventListener('click', () => duplicateProject(storage.activeProjectId));
+                document.getElementById('preview-btn').addEventListener('click', () => toggleView('preview'));
+                document.getElementById('code-btn').addEventListener('click', () => toggleView('code'));
+                document.getElementById('split-btn').addEventListener('click', () => toggleView('split'));
+                document.getElementById('download-html').addEventListener('click', downloadHTML);
+                document.getElementById('export-zip').addEventListener('click', () => exportZip());
+                document.getElementById('settings-gear').addEventListener('click', () => document.getElementById('settings-modal').classList.remove('hidden'));
+                document.getElementById('theme-toggle').addEventListener('click', toggleTheme);
+                document.getElementById('send-btn').addEventListener('click', sendMessage);
+                document.getElementById('stop-streaming').addEventListener('click', stopStreaming);
+                document.getElementById('clear-conversation').addEventListener('click', clearConversation);
+                document.getElementById('save-settings').addEventListener('click', saveSettings);
+                document.getElementById('close-settings').addEventListener('click', () => document.getElementById('settings-modal').classList.add('hidden'));
+                document.getElementById('close-versions').addEventListener('click', () => document.getElementById('versions-modal').classList.add('hidden'));
+                document.getElementById('toggle-chat').addEventListener('click', toggleChat);
+
+                const textarea = document.getElementById('input-textarea');
+                textarea.addEventListener('input', () => adjustTextareaHeight(textarea));
+                textarea.addEventListener('keydown', e => {
+                    if (e.key === 'Enter' && !e.shiftKey) {
+                        e.preventDefault();
+                        sendMessage();
+                    }
+                });
+
+                document.addEventListener('keydown', e => {
+                    if (e.ctrlKey) {
+                        if (e.key === 's') {
+                            e.preventDefault();
+                            downloadHTML();
+                        } else if (e.key === 'b') {
+                            e.preventDefault();
+                            toggleSidebar();
+                        }
+                    }
+                });
+            });
+        })();
+    </script>
+</body>
+</html>
